@@ -19,3 +19,11 @@ def test_imports_contacts_from_zip(tmp_path):
     contacts = contacts_from_path(archive_path)
     assert len(contacts) == 1
     assert contacts[0].emails == ["luis@example.com"]
+
+
+def test_imports_vcard(tmp_path):
+    file_path = tmp_path / "contacts.vcf"
+    file_path.write_text("BEGIN:VCARD\nVERSION:3.0\nN:López;Ana;;;\nFN:Ana López\nEMAIL:ana@example.com\nEND:VCARD\n", encoding="utf-8")
+    contacts = contacts_from_path(file_path)
+    assert len(contacts) == 1
+    assert contacts[0].full_name == "Ana López"

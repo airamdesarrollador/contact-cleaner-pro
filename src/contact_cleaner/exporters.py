@@ -43,19 +43,38 @@ def export_report(original_count: int, contacts: list[Contact], groups: list[lis
     with pd.ExcelWriter(output, engine="openpyxl") as writer:
         metrics.to_excel(writer, sheet_name="Resumen", index=False)
         _frame(contacts).to_excel(writer, sheet_name="Contactos limpios", index=False)
+        pd.DataFrame(
+            [
+                {"Grupo": number, "Índices originales": ", ".join(str(index + 1) for index in group), "Registros fusionados": len(group)}
+                for number, group in enumerate(groups, start=1)
+            ]
+        ).to_excel(writer, sheet_name="Grupos", index=False)
         _style_sheet(writer, "Resumen")
         _style_sheet(writer, "Contactos limpios")
+        _style_sheet(writer, "Grupos")
     return output
 
 
 def export_google_csv(contacts: list[Contact], path: str | Path) -> Path:
-    rows = [{"First Name": contact.first_name, "Last Name": contact.last_name, "E-mail 1 - Value": contact.emails[0] if contact.emails else "", "Phone 1 - Value": contact.phones[0] if contact.phones else "", "Organization 1 - Name": contact.company, "Organization 1 - Title": contact.job_title, "Notes": contact.notes} for contact in contacts]
+    rows = []
+    for contact in contacts:
+        row = {"First Name": contact.first_name, "Last Name": contact.last_name, "Organization 1 - Name": contact.company, "Organization 1 - Title": contact.job_title, "Notes": contact.notes}
+        row.update({f"E-mail {index} - Value": email for index, email in enumerate(contact.emails, start=1)})
+        row.update({f"Phone {index} - Value": phone for index, phone in enumerate(contact.phones, start=1)})
+        rows.append(row)
     pd.DataFrame(rows).to_csv(path, index=False, encoding="utf-8-sig")
     return Path(path)
 
 
 def export_outlook_csv(contacts: list[Contact], path: str | Path) -> Path:
-    rows = [{"First Name": contact.first_name, "Last Name": contact.last_name, "E-mail Address": contact.emails[0] if contact.emails else "", "Mobile Phone": contact.phones[0] if contact.phones else "", "Company": contact.company, "Job Title": contact.job_title, "Notes": contact.notes} for contact in contacts]
+    rows = []
+    for contact in contacts:
+        row = {"First Name": contact.first_name, "Last Name": contact.last_name, "E-mail Address": contact.emails[0] if contact.emails else "", "Mobile Phone": contact.phones[0] if contact.phones else "", "Company": contact.company, "Job Title": contact.job_title, "Notes": contact.notes}
+        for index, email in enumerate(contact.emails[1:], start=2):
+            row[f"E-mail {index} Address"] = email
+        for index, phone in enumerate(contact.phones[1:], start=2):
+            row[f"Phone {index}"] = phone
+        rows.append(row)
     pd.DataFrame(rows).to_csv(path, index=False, encoding="utf-8-sig")
     return Path(path)
 

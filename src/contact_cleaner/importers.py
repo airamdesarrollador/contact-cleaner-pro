@@ -14,6 +14,9 @@ import vobject
 from .models import Contact
 from .normalization import clean_text
 
+_SUPPORTED_SUFFIXES = {".csv", ".vcf"}
+_MAX_ARCHIVE_DEPTH = 4
+
 _COLUMN_ALIASES = {
     "first_name": ("first name", "given name", "nombre", "nombre de pila"),
     "last_name": ("last name", "family name", "apellido", "apellidos"),
@@ -83,7 +86,14 @@ def _values(card: object, attribute: str) -> list[str]:
     entries = getattr(card, attribute)
     if not isinstance(entries, list):
         entries = [entries]
-    return [clean_text(entry.value) for entry in entries if clean_text(entry.value)]
+    values: list[str] = []
+    for entry in entries:
+        value = getattr(entry, "value", "")
+        # vobject represents ORG as a list of components, while TEL and EMAIL
+        # are scalar values. Preserve only non-empty textual components.
+        candidates = value if isinstance(value, (list, tuple)) else [value]
+        values.extend(clean_text(candidate) for candidate in candidates if clean_text(candidate))
+    return values
 
 
 def contacts_from_vcf(data: bytes, source: str = "") -> list[Contact]:
@@ -113,8 +123,33 @@ def contacts_from_vcf(data: bytes, source: str = "") -> list[Contact]:
     return contacts
 
 
+def _contacts_from_archive(archive: zipfile.ZipFile, source: str, depth: int = 0) -> list[Contact]:
+    """Extrae CSV/VCF y archivos ZIP contenidos sin escribirlos a disco."""
+    if depth >= _MAX_ARCHIVE_DEPTH:
+        return []
+    contacts: list[Contact] = []
+    for member in archive.infolist():
+        name = member.filename
+        suffix = Path(name).suffix.lower()
+        if member.is_dir() or suffix not in {*_SUPPORTED_SUFFIXES, ".zip"}:
+            continue
+        data = archive.read(member)
+        member_source = f"{source}:{name}"
+        if suffix == ".csv":
+            contacts.extend(contacts_from_csv(data, member_source))
+        elif suffix == ".vcf":
+            contacts.extend(contacts_from_vcf(data, member_source))
+        else:
+            try:
+                with zipfile.ZipFile(io.BytesIO(data)) as nested:
+                    contacts.extend(_contacts_from_archive(nested, member_source, depth + 1))
+            except zipfile.BadZipFile:
+                continue
+    return contacts
+
+
 def contacts_from_path(path: str | Path) -> list[Contact]:
-    """Detecta el formato y admite ZIP con CSV/VCF anidados."""
+    """Detecta el formato y admite copias ZIP con CSV, VCF o ZIP anidados."""
     file_path = Path(path)
     suffix = file_path.suffix.lower()
     if suffix == ".csv":
@@ -122,16 +157,6 @@ def contacts_from_path(path: str | Path) -> list[Contact]:
     if suffix == ".vcf":
         return contacts_from_vcf(file_path.read_bytes(), file_path.name)
     if suffix == ".zip":
-        contacts: list[Contact] = []
         with zipfile.ZipFile(file_path) as archive:
-            for member in archive.infolist():
-                name = member.filename
-                if member.is_dir() or Path(name).suffix.lower() not in {".csv", ".vcf"}:
-                    continue
-                data = archive.read(member)
-                if Path(name).suffix.lower() == ".csv":
-                    contacts.extend(contacts_from_csv(data, f"{file_path.name}:{name}"))
-                else:
-                    contacts.extend(contacts_from_vcf(data, f"{file_path.name}:{name}"))
-        return contacts
+            return _contacts_from_archive(archive, file_path.name)
     raise ValueError(f"Formato no compatible: {file_path.suffix}")

@@ -55,3 +55,27 @@ cada grupo se consolida en un contacto con los datos más completos disponibles.
 
 MIT. Consulta [LICENSE](LICENSE).
 Herramienta para organizar los contactos. Elimina duplicados, organiza, redistribuye los contactos existentes
+
+## Generar un release Linux listo para usar
+
+Los artefactos binarios no se versionan en el repositorio porque la plataforma de
+pull requests no los admite. Para crear localmente el paquete final Linux x86_64
+con el ejecutable, instrucciones y checksum SHA-256, ejecuta:
+
+```bash
+python scripts/build_release.py
+```
+
+El comando genera estos archivos en `release/`:
+
+- `contact-cleaner-pro-0.1.0-linux-x86_64.tar.gz`
+- `contact-cleaner-pro-0.1.0-linux-x86_64.tar.gz.sha256`
+- `contact-cleaner-pro-0.1.0-linux-x86_64/ContactCleanerPro`
+
+Para usar la aplicación final después de generar el release:
+
+```bash
+tar -xzf release/contact-cleaner-pro-0.1.0-linux-x86_64.tar.gz
+cd contact-cleaner-pro-0.1.0-linux-x86_64
+./ContactCleanerPro
+```
